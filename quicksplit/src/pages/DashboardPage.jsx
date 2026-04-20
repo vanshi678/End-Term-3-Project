@@ -4,6 +4,10 @@ import { createGroup, getGroups, deleteGroup } from "../services/firestore";
 export default function DashboardPage({ onOpenGroup, onLogout }) {
   const [groups,   setGroups]   = useState([]);
   const [newGroup, setNewGroup] = useState("");
+  
+  // ✅ ADDED
+  const [membersInput, setMembersInput] = useState("");
+
   const [loading,  setLoading]  = useState(true);
   const [adding,   setAdding]   = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -19,9 +23,21 @@ export default function DashboardPage({ onOpenGroup, onLogout }) {
   const handleAdd = async () => {
     if (!newGroup.trim()) return;
     setAdding(true);
-    await createGroup(newGroup.trim());
+
+    // ✅ ADDED
+    const membersArray = membersInput
+      .split(",")
+      .map((m) => m.trim())
+      .filter(Boolean);
+
+    await createGroup(newGroup.trim(), membersArray);
+
     await loadGroups();
     setNewGroup("");
+
+    // ✅ ADDED
+    setMembersInput("");
+
     setAdding(false);
   };
 
@@ -66,19 +82,26 @@ export default function DashboardPage({ onOpenGroup, onLogout }) {
         </div>
 
         {/* Create group */}
-        <div style={{ display: "flex", gap: 10, marginBottom: 28 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 28 }}>
           <input
             placeholder="New group name…"
             value={newGroup}
             onChange={(e) => setNewGroup(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-            style={{ flex: 1 }}
           />
+
+          {/* ✅ ADDED MEMBERS INPUT */}
+          <input
+            placeholder="Members (comma separated names)"
+            value={membersInput}
+            onChange={(e) => setMembersInput(e.target.value)}
+          />
+
           <button
             className="btn-primary"
             onClick={handleAdd}
             disabled={adding || !newGroup.trim()}
-            style={{ padding: "10px 20px", flexShrink: 0, opacity: adding ? 0.6 : 1 }}
+            style={{ padding: "10px 20px", opacity: adding ? 0.6 : 1 }}
           >
             {adding ? <span className="spinner" style={{ width: 16, height: 16 }} /> : "＋ Add"}
           </button>
@@ -134,15 +157,10 @@ export default function DashboardPage({ onOpenGroup, onLogout }) {
                     }}>
                       {g.name}
                     </p>
-                    {g.createdAt && (
-                      <p style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                        {new Date(g.createdAt?.seconds * 1000).toLocaleDateString()}
-                      </p>
-                    )}
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                <div style={{ display: "flex", gap: 8 }}>
                   <button
                     className="btn-primary btn-sm"
                     onClick={() => onOpenGroup(g.id)}
@@ -152,7 +170,6 @@ export default function DashboardPage({ onOpenGroup, onLogout }) {
                   <button
                     className="btn-danger btn-sm"
                     onClick={() => handleDelete(g.id)}
-                    disabled={deletingId === g.id}
                   >
                     ✕
                   </button>

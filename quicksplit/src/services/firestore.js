@@ -8,19 +8,20 @@ import {
   deleteDoc
 } from "firebase/firestore";
 
-
 // ================= GROUPS =================
 
 // ➕ Create Group
-export const createGroup = async (name) => {
+export const createGroup = async (name, members) => {
   const docRef = await addDoc(collection(db, "groups"), {
     name,
+    members, // array of users
     createdAt: new Date()
   });
 
   return {
     id: docRef.id,
-    name
+    name,
+    members
   };
 };
 
@@ -28,7 +29,7 @@ export const createGroup = async (name) => {
 export const getGroups = async () => {
   const snapshot = await getDocs(collection(db, "groups"));
 
-  return snapshot.docs.map(doc => ({
+  return snapshot.docs.map((doc) => ({
     id: doc.id,
     ...doc.data()
   }));
@@ -38,7 +39,6 @@ export const getGroups = async () => {
 export const deleteGroup = async (groupId) => {
   await deleteDoc(doc(db, "groups", groupId));
 };
-
 
 // ================= EXPENSES =================
 
@@ -59,7 +59,7 @@ export const getExpenses = async (groupId) => {
     collection(db, "groups", groupId, "expenses")
   );
 
-  return snapshot.docs.map(doc => ({
+  return snapshot.docs.map((doc) => ({
     id: doc.id,
     ...doc.data()
   }));

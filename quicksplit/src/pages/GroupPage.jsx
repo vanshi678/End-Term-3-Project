@@ -1,163 +1,182 @@
 import { useEffect, useState, useMemo } from "react";
 import { addExpense, getExpenses, getGroups } from "../services/firestore";
 import { useApp } from "../context/AppContext";
-import { MOCK_USERS } from "../data/constants";
 
-import ExpenseForm       from "../components/ExpenseForm";
-import ExpenseList       from "../components/ExpenseList";
-import BalanceSummary    from "../components/BalanceSummary";
+import ExpenseForm from "../components/ExpenseForm";
+import ExpenseList from "../components/ExpenseList";
+import BalanceSummary from "../components/BalanceSummary";
 import DebtSimplification from "../components/DebtSimplification";
-import Insights          from "../components/Insights";
+import Insights from "../components/Insights";
+
+import "../styles/global.css"; // ✅ ADDED
 
 const TABS = ["Expenses", "Balances", "Insights"];
 
 export default function GroupPage({ groupId, onBack }) {
   const { computeBalances, simplifyDebts } = useApp();
 
-  const [group,    setGroup]    = useState(null);
+  const [group, setGroup] = useState(null);
   const [expenses, setExpenses] = useState([]);
-  const [loading,  setLoading]  = useState(true);
-  const [adding,   setAdding]   = useState(false);
-  const [tab,      setTab]      = useState("Expenses");
+  const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
+  const [tab, setTab] = useState("Expenses");
 
-  // For now we use MOCK_USERS as the group members.
-  // In a real app this would come from the group document.
-  const members = MOCK_USERS.map((u) => u.id);
+  const [members, setMembers] = useState([]);
+  const [paidBy, setPaidBy] = useState("");
+
+  const [settled, setSettled] = useState({}); // ✅ ADDED
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
+
       const allGroups = await getGroups();
       const found = allGroups.find((g) => g.id === groupId);
-      setGroup(found || null);
+
+      if (found) {
+        setGroup(found);
+        setMembers(found.members || []);
+        setPaidBy(found.members?.[0] || "");
+      }
 
       const data = await getExpenses(groupId);
       setExpenses(data);
+
       setLoading(false);
     };
+
     load();
   }, [groupId]);
 
   const handleAdd = async ({ description, amount, category }) => {
     setAdding(true);
-    // Default paidBy to first mock user — swap for auth.currentUser.uid when ready
+
     await addExpense(groupId, {
       description,
       amount,
       category,
-      paidBy: MOCK_USERS[0].id,
+      paidBy,
       splitBetween: members,
     });
+
     const data = await getExpenses(groupId);
     setExpenses(data);
+
     setAdding(false);
   };
 
-  const balances     = useMemo(() => computeBalances(expenses, members), [expenses, members, computeBalances]);
-  const transactions = useMemo(() => simplifyDebts(balances), [balances, simplifyDebts]);
-  const total        = useMemo(() => expenses.reduce((s, e) => s + Number(e.amount), 0), [expenses]);
+  const balances = useMemo(
+    () => computeBalances(expenses, members),
+    [expenses, members, computeBalances]
+  );
 
-  if (loading) {
-    return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100dvh" }}>
-        <span className="spinner" />
-      </div>
-    );
-  }
+  const transactions = useMemo(
+    () => simplifyDebts(balances),
+    [balances, simplifyDebts]
+  );
+
+  const total = useMemo(
+    () => expenses.reduce((s, e) => s + Number(e.amount), 0),
+    [expenses]
+  );
+
+  // ✅ UPDATED
+  const handleSettle = (user) => {
+    setSettled((prev) => ({
+      ...prev,
+      [user]: !prev[user],
+    }));
+  };
+
+  if (loading) return <div className="container">Loading...</div>;
 
   if (!group) {
     return (
-      <div style={{ textAlign: "center", padding: 60 }}>
-        <p style={{ color: "var(--text-muted)" }}>Group not found.</p>
-        <button className="btn-ghost" onClick={onBack} style={{ marginTop: 16 }}>← Back</button>
+      <div className="container">
+        <p>Group not found</p>
+        <button onClick={onBack}>← Back</button>
       </div>
     );
   }
 
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--bg)", padding: "0 20px 60px" }}>
-      {/* Header */}
-      <header style={{
-        display: "flex", alignItems: "center", justifyContent: "space-between",
-        padding: "20px 0 24px",
-        borderBottom: "1px solid var(--border)",
-        marginBottom: 28,
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <button className="btn-ghost btn-sm" onClick={onBack}>← Back</button>
-          <div>
-            <h1 style={{ fontSize: 20, fontWeight: 700 }}>{group.name}</h1>
-            <p style={{ fontSize: 12, color: "var(--text-muted)" }}>
-              {expenses.length} expense{expenses.length !== 1 ? "s" : ""} · ₹{total.toLocaleString("en-IN", { maximumFractionDigits: 0 })} total
-            </p>
-          </div>
-        </div>
-      </header>
+    <div className="container"> {/* ✅ ADDED */}
+      <button onClick={onBack}>← Back</button>
 
-      <div style={{ maxWidth: 560, margin: "0 auto" }}>
-        {/* Add Expense */}
-        <div className="card" style={{ marginBottom: 24 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 16 }}>Add Expense</h3>
-          <ExpenseForm onAdd={handleAdd} loading={adding} />
-        </div>
+      <h1>{group.name}</h1>
+      <p>{expenses.length} expenses · ₹{total}</p>
 
-        {/* Tabs */}
-        <div style={{
-          display: "flex", gap: 4,
-          background: "var(--surface2)",
-          borderRadius: "var(--radius-sm)",
-          padding: 4,
-          marginBottom: 20,
-        }}>
-          {TABS.map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              style={{
-                flex: 1, padding: "8px 0",
-                borderRadius: "var(--radius-sm)",
-                background: tab === t ? "var(--surface3)" : "transparent",
-                color: tab === t ? "var(--text-head)" : "var(--text-muted)",
-                border: "none", fontSize: 13, fontWeight: 500,
-                transition: "all 0.2s",
-              }}
-            >
-              {t}
-            </button>
+      {/* ➕ ADD EXPENSE */}
+      <div className="card"> {/* ✅ ADDED */}
+        <h3>Add Expense</h3>
+
+        <select value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
+          {members.map((m) => (
+            <option key={m}>{m}</option>
           ))}
-        </div>
+        </select>
 
-        {/* Tab content */}
-        <div className="fade-in" key={tab}>
-          {tab === "Expenses" && (
-            <ExpenseList expenses={expenses} groupId={groupId} setExpenses={setExpenses} />
-          )}
-
-          {tab === "Balances" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-              <div className="card">
-                <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 14, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-                  Member Balances
-                </h3>
-                <BalanceSummary balances={balances} members={members} />
-              </div>
-
-              <div className="card">
-                <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 14, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-                  Simplified Debts
-                </h3>
-                <DebtSimplification transactions={transactions} />
-              </div>
-            </div>
-          )}
-
-          {tab === "Insights" && (
-            <div className="card">
-              <Insights expenses={expenses} />
-            </div>
-          )}
-        </div>
+        <ExpenseForm onAdd={handleAdd} loading={adding} />
       </div>
+
+      {/* TABS */}
+      <div className="tabs"> {/* ✅ ADDED */}
+        {TABS.map((t) => (
+          <div
+            key={t}
+            className={`tab ${tab === t ? "active" : ""}`} // ✅ ADDED
+            onClick={() => setTab(t)}
+          >
+            {t}
+          </div>
+        ))}
+      </div>
+
+      {/* EXPENSES TAB */}
+      {tab === "Expenses" && (
+        <>
+          <div className="card"> {/* ✅ ADDED */}
+            <h3>Members</h3>
+
+            {members.length === 0 && <p>No members</p>}
+
+            {members.map((m) => (
+              <div key={m} className="member"> {/* ✅ ADDED */}
+                <span>{m}</span>
+
+                {balances[m] < 0 && (
+                  <button
+                    onClick={() => handleSettle(m)}
+                    className={settled[m] ? "btn-settled" : "btn-settle"} // ✅ ADDED
+                  >
+                    {settled[m] ? "Settled" : "Settle"} {/* ✅ ADDED */}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <ExpenseList
+            expenses={expenses}
+            groupId={groupId}
+            setExpenses={setExpenses}
+          />
+        </>
+      )}
+
+      {/* BALANCES TAB */}
+      {tab === "Balances" && (
+        <div className="card"> {/* ✅ ADDED */}
+          <BalanceSummary balances={balances} members={members} />
+        </div>
+      )}
+
+      {/* INSIGHTS TAB */}
+      {tab === "Insights" && (
+        <div className="card"> {/* ✅ ADDED */}
+          <Insights expenses={expenses} />
+        </div>
+      )}
     </div>
   );
 }
